@@ -74,6 +74,32 @@
       border-color: var(--border);
     }
 
+    .sidebar-action-btn {
+      margin-top: 12px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .sidebar-action-btn:hover {
+      background: rgba(108, 92, 231, 0.2);
+      border-color: rgba(108, 92, 231, 0.4);
+      color: var(--text-primary);
+    }
+
+    .sidebar-save-desc {
+      margin: 8px 0 0;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
     main {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -693,21 +719,14 @@
 <body>
   <aside>
     <h1>Workspace</h1>
-    <nav>
-      <button class="is-active">My List</button>
-      <button>Planner</button>
-      <button>Calendar</button>
-      <button>Insights</button>
+    <nav id="primaryNav">
+      <button type="button" class="is-active">My List</button>
+      <button type="button" data-action="planner">Planner</button>
     </nav>
-    <div>
-      <div style="color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.75rem; margin-bottom: 10px;">
-        Quick Actions
-      </div>
-      <nav>
-        <button>Quick Add</button>
-        <button>Import Tasks</button>
-      </nav>
-    </div>
+    <button type="button" id="saveTasksBtn" class="sidebar-action-btn">Save my tasks</button>
+    <p class="sidebar-save-desc">Since I don't have money for a data system now, you can save the tasks on your local laptop. They'll be stored as a JSON file that you can load when needed.</p>
+    <button type="button" id="loadTasksBtn" class="sidebar-action-btn">Load my tasks</button>
+    <input type="file" id="loadTasksInput" accept="application/json" style="display: none;">
   </aside>
   <main>
     <section class="card" aria-labelledby="my-tasks">
@@ -808,6 +827,8 @@
     const emptyState = document.getElementById("emptyState");
     const taskCounter = document.getElementById("task-counter");
     const filterButtons = document.querySelectorAll(".filters button");
+    const primaryNav = document.getElementById("primaryNav");
+    const plannerNavButton = primaryNav ? primaryNav.querySelector("button[data-action=\"planner\"]") : null;
     const dialog = document.getElementById("taskDialog");
     const dialogInput = document.getElementById("dialogInput");
     const dialogDescription = document.getElementById("dialogDescription");
@@ -828,6 +849,9 @@
     const plannerChatInput = document.getElementById("plannerChatInput");
     const plannerChatStatus = document.getElementById("plannerChatStatus");
     const plannerChatSend = document.getElementById("plannerChatSend");
+    const saveTasksBtn = document.getElementById("saveTasksBtn");
+    const loadTasksBtn = document.getElementById("loadTasksBtn");
+    const loadTasksInput = document.getElementById("loadTasksInput");
 
     const plannerChatMessages = [];
 
@@ -1035,13 +1059,96 @@
       localStorage.setItem(storageKey, JSON.stringify(tasks));
     }
 
+    function downloadTasksToFile() {
+      if (!Array.isArray(tasks) || !tasks.length) {
+        const snapshot = {
+          exportedAt: new Date().toISOString(),
+          total: 0,
+          tasks: []
+        };
+        triggerDownload(snapshot);
+        return;
+      }
+      const snapshot = {
+        exportedAt: new Date().toISOString(),
+        total: tasks.length,
+        tasks
+      };
+      triggerDownload(snapshot);
+    }
+
+    function triggerDownload(data) {
+      const formatted = JSON.stringify(data, null, 2);
+      const blob = new Blob([formatted], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const dateSlug = new Date().toISOString().split("T")[0];
+      link.href = url;
+      link.download = `planner-tasks-${dateSlug}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function importTasksFromSnapshot(snapshot) {
+      const list = Array.isArray(snapshot)
+        ? snapshot
+        : Array.isArray(snapshot.tasks)
+          ? snapshot.tasks
+          : [];
+      if (!list.length) {
+        throw new Error("No tasks found in the selected file.");
+      }
+      tasks = list.map(normalizeTask);
+      saveTasks();
+      updateCounter();
+      renderTasks();
+    }
+
+    function handleTasksFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result || "[]");
+          importTasksFromSnapshot(parsed);
+          alert("Tasks loaded successfully!");
+        } catch (error) {
+          console.error("Failed to import tasks", error);
+          alert("Sorry, I could not read that file. Please make sure it is a valid JSON export.");
+        } finally {
+          loadTasksInput.value = "";
+        }
+      };
+      reader.onerror = () => {
+        console.error("Error reading file", reader.error);
+        alert("Sorry, I could not open that file. Please try again.");
+        loadTasksInput.value = "";
+      };
+      reader.readAsText(file);
+    }
+
     function normalizeTask(task) {
       const proofImage = typeof task.proofImage === "string" ? task.proofImage : "";
+      const createdAt = (() => {
+        if (typeof task.createdAt === "string") {
+          const date = new Date(task.createdAt);
+          if (!Number.isNaN(date.getTime())) {
+            return date.toISOString();
+          }
+        }
+        return new Date().toISOString();
+      })();
       return {
         ...task,
+        id: task.id || crypto.randomUUID(),
+        title: task.title || "Untitled task",
         description: typeof task.description === "string" ? task.description : "",
         proofImage,
         completed: Boolean(task.completed && proofImage),
+        starred: Boolean(task.starred),
+        createdAt,
         subtasks: Array.isArray(task.subtasks)
           ? task.subtasks.map(subtask => ({
               id: subtask.id || crypto.randomUUID(),
@@ -1354,6 +1461,29 @@
       updateProofPreview();
       showProofHint();
       editingTaskId = null;
+    }
+
+    if (plannerNavButton) {
+      plannerNavButton.addEventListener("click", () => {
+        window.location.href = "planner.html";
+      });
+    }
+
+    if (saveTasksBtn) {
+      saveTasksBtn.addEventListener("click", () => {
+        saveTasks();
+        downloadTasksToFile();
+      });
+    }
+
+    if (loadTasksBtn && loadTasksInput) {
+      loadTasksBtn.addEventListener("click", () => {
+        loadTasksInput.click();
+      });
+      loadTasksInput.addEventListener("change", event => {
+        const [file] = event.target.files || [];
+        handleTasksFile(file);
+      });
     }
 
     if (plannerChatForm && plannerChatInput && plannerChatSend) {

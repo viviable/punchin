@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planner | Bedrock Chat</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-1: #0f1115;
+      --bg-2: #181b22;
+      --bg-3: #1f232c;
+      --accent: #6c5ce7;
+      --text-primary: #f7f7ff;
+      --text-secondary: #9ea3b0;
+      --border: #262a33;
+      --radius: 20px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #161a23, var(--bg-1) 45%);
+      color: var(--text-primary);
+      font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 24px;
+      gap: 32px;
+    }
+
+    header {
+      width: min(960px, 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+      font-weight: 600;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      max-width: 480px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .back-link:hover {
+      color: var(--text-primary);
+      background: rgba(108, 92, 231, 0.16);
+      border-color: rgba(108, 92, 231, 0.4);
+    }
+
+    main {
+      width: min(960px, 100%);
+      background: var(--bg-2);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      padding: clamp(24px, 5vw, 40px);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      box-shadow: rgba(0, 0, 0, 0.25) 0 32px 72px -40px;
+    }
+
+    .planner-chat {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-height: clamp(480px, 60vh, 640px);
+    }
+
+    .chat-history {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: clamp(18px, 3vw, 28px);
+      border-radius: 16px;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      overflow-y: auto;
+    }
+
+    .chat-history-empty {
+      color: var(--text-secondary);
+      text-align: center;
+      margin-top: 64px;
+      font-size: 1rem;
+    }
+
+    .chat-message {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .chat-message.user {
+      align-items: flex-end;
+    }
+
+    .chat-message.assistant {
+      align-items: flex-start;
+    }
+
+    .chat-bubble {
+      padding: 14px 18px;
+      border-radius: 18px;
+      max-width: min(80%, 520px);
+      line-height: 1.6;
+      font-size: 1rem;
+      background: var(--bg-1);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .chat-message.user .chat-bubble {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .chat-message.assistant .chat-bubble {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .chat-message small {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .chat-status {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      min-height: 20px;
+    }
+
+    .chat-status.is-error {
+      color: #ff7675;
+    }
+
+    .chat-input {
+      display: flex;
+      gap: 16px;
+      align-items: flex-end;
+    }
+
+    .chat-input textarea {
+      flex: 1;
+      min-height: 72px;
+      max-height: 240px;
+      resize: vertical;
+      padding: 16px 18px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--bg-1);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 1rem;
+      line-height: 1.6;
+    }
+
+    .chat-input button {
+      padding: 16px 24px;
+      border-radius: 16px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .chat-input button:hover {
+      filter: brightness(1.05);
+    }
+
+    .chat-input button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .chat-hint {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      border-radius: 12px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed var(--border);
+    }
+
+    .chat-hint code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 720px) {
+      header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .back-link {
+        order: -1;
+      }
+
+      main {
+        padding: 24px;
+      }
+
+      .chat-input {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .chat-input button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AI Goal Planner</h1>
+      <p>Use Amazon Bedrock to brainstorm goals, clarify your milestones, and generate action steps tailored to your day.</p>
+    </div>
+    <a class="back-link" href="index.html">← Back to workspace</a>
+  </header>
+  <main>
+    <section class="planner-chat" aria-label="AI planner conversation">
+      <div class="chat-history" id="plannerChatHistory" aria-live="polite"></div>
+      <div class="chat-status" id="plannerChatStatus">Add Amazon Bedrock credentials via <code>window.bedrockCredentials</code> to enable replies.</div>
+      <form class="chat-input" id="plannerChatForm">
+        <textarea id="plannerChatInput" placeholder="Share a goal, challenge, or milestone you want help with..." aria-label="Planner message"></textarea>
+        <button type="submit" id="plannerChatSend">Send</button>
+      </form>
+      <div class="chat-hint">
+        This chat uses the Amazon Bedrock Runtime API directly in your browser.<br>
+        Set credentials in the console:
+        <code>window.bedrockCredentials = { accessKeyId, secretAccessKey, sessionToken }</code>.<br>
+        Optional overrides:
+        <code>window.bedrockSettings = { region, modelId, systemPrompt, maxOutputTokens }</code>.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const plannerChatHistory = document.getElementById("plannerChatHistory");
+    const plannerChatForm = document.getElementById("plannerChatForm");
+    const plannerChatInput = document.getElementById("plannerChatInput");
+    const plannerChatStatus = document.getElementById("plannerChatStatus");
+    const plannerChatSend = document.getElementById("plannerChatSend");
+
+    const plannerChatMessages = [];
+    const bedrockDefaults = {
+      region: "us-east-1",
+      modelId: "anthropic.claude-3-haiku-20240307-v1:0",
+      maxOutputTokens: 768
+    };
+    let bedrockSdkPromise = null;
+
+    function setPlannerStatus(message, isError = false) {
+      plannerChatStatus.textContent = message;
+      plannerChatStatus.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function hasBedrockCredentials() {
+      const credentials = window.bedrockCredentials;
+      return Boolean(
+        credentials &&
+        typeof credentials === "object" &&
+        credentials.accessKeyId &&
+        credentials.secretAccessKey
+      );
+    }
+
+    function getBedrockCredentials() {
+      if (!hasBedrockCredentials()) {
+        throw new Error("Missing Amazon Bedrock credentials. Set window.bedrockCredentials before chatting.");
+      }
+      const { accessKeyId, secretAccessKey, sessionToken } = window.bedrockCredentials;
+      const sanitized = { accessKeyId, secretAccessKey };
+      if (sessionToken) {
+        sanitized.sessionToken = sessionToken;
+      }
+      return sanitized;
+    }
+
+    function getBedrockSettings() {
+      const overrides = window.bedrockSettings && typeof window.bedrockSettings === "object"
+        ? window.bedrockSettings
+        : {};
+      return {
+        ...bedrockDefaults,
+        ...overrides
+      };
+    }
+
+    function buildPlannerTranscript(messages) {
+      return messages
+        .filter(message => message.role === "user" || message.role === "assistant")
+        .map(message => ({
+          role: message.role,
+          content: [
+            {
+              type: "text",
+              text: message.content
+            }
+          ]
+        }));
+    }
+
+    function renderPlannerChat() {
+      plannerChatHistory.innerHTML = "";
+      if (!plannerChatMessages.length) {
+        const emptyStateEl = document.createElement("div");
+        emptyStateEl.className = "chat-history-empty";
+        emptyStateEl.textContent = "Start the conversation by sharing what you want to achieve today.";
+        plannerChatHistory.appendChild(emptyStateEl);
+        return;
+      }
+      plannerChatMessages.forEach(message => {
+        const wrapper = document.createElement("div");
+        wrapper.className = `chat-message ${message.role}`;
+        const bubble = document.createElement("div");
+        bubble.className = "chat-bubble";
+        bubble.textContent = message.content;
+        wrapper.appendChild(bubble);
+        if (message.timestamp) {
+          const timestamp = document.createElement("small");
+          timestamp.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          wrapper.appendChild(timestamp);
+        }
+        plannerChatHistory.appendChild(wrapper);
+      });
+      plannerChatHistory.scrollTop = plannerChatHistory.scrollHeight;
+    }
+
+    function updatePlannerStatus() {
+      if (hasBedrockCredentials()) {
+        setPlannerStatus("Ready.");
+      } else {
+        setPlannerStatus("Add Amazon Bedrock credentials via window.bedrockCredentials to enable replies.");
+      }
+    }
+
+    async function loadBedrockSdk() {
+      if (!bedrockSdkPromise) {
+        bedrockSdkPromise = import("https://esm.sh/@aws-sdk/client-bedrock-runtime?target=es2020&bundle");
+      }
+      return bedrockSdkPromise;
+    }
+
+    async function invokeBedrock(messages) {
+      const settings = getBedrockSettings();
+      const credentials = getBedrockCredentials();
+      const transcript = buildPlannerTranscript(messages);
+      if (!transcript.length) {
+        throw new Error("Conversation transcript is empty.");
+      }
+      const { BedrockRuntimeClient, InvokeModelCommand } = await loadBedrockSdk();
+      const client = new BedrockRuntimeClient({
+        region: settings.region,
+        credentials: async () => credentials
+      });
+      const body = {
+        anthropic_version: "bedrock-2023-05-31",
+        max_tokens: settings.maxOutputTokens ?? 768,
+        messages: transcript
+      };
+      if (settings.systemPrompt) {
+        body.system = settings.systemPrompt;
+      }
+      const command = new InvokeModelCommand({
+        modelId: settings.modelId,
+        contentType: "application/json",
+        accept: "application/json",
+        body: JSON.stringify(body)
+      });
+      const response = await client.send(command);
+      const decoded = new TextDecoder().decode(response.body);
+      const payload = JSON.parse(decoded);
+      if (Array.isArray(payload.content) && payload.content.length) {
+        return payload.content
+          .map(item => item.text || "")
+          .join("\n")
+          .trim();
+      }
+      if (typeof payload.outputText === "string") {
+        return payload.outputText.trim();
+      }
+      throw new Error("Bedrock returned an unexpected response.");
+    }
+
+    plannerChatForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const message = plannerChatInput.value.trim();
+      if (!message) return;
+
+      plannerChatMessages.push({
+        role: "user",
+        content: message,
+        timestamp: Date.now()
+      });
+      plannerChatInput.value = "";
+      renderPlannerChat();
+
+      if (!hasBedrockCredentials()) {
+        setPlannerStatus("Amazon Bedrock credentials missing. Run window.bedrockCredentials = { accessKeyId, secretAccessKey, sessionToken } in the console.", true);
+        plannerChatInput.focus();
+        return;
+      }
+
+      plannerChatSend.disabled = true;
+      plannerChatInput.disabled = true;
+      setPlannerStatus("Calling Amazon Bedrock...");
+
+      try {
+        const reply = await invokeBedrock(plannerChatMessages);
+        const responseText = reply || "I could not generate a response right now.";
+        plannerChatMessages.push({
+          role: "assistant",
+          content: responseText,
+          timestamp: Date.now()
+        });
+        renderPlannerChat();
+        setPlannerStatus("Ready.");
+      } catch (error) {
+        console.error("Amazon Bedrock chat error", error);
+        setPlannerStatus(error.message || "Failed to reach Amazon Bedrock.", true);
+        plannerChatMessages.push({
+          role: "assistant",
+          content: "抱歉，我暂时无法连接到 Amazon Bedrock，请稍后再试。",
+          timestamp: Date.now()
+        });
+        renderPlannerChat();
+      } finally {
+        plannerChatSend.disabled = false;
+        plannerChatInput.disabled = false;
+        plannerChatInput.focus();
+      }
+    });
+
+    renderPlannerChat();
+    updatePlannerStatus();
+  </script>
+</body>
+</html>
