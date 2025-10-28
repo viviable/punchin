@@ -89,6 +89,137 @@
       box-shadow: rgba(0, 0, 0, 0.25) 0 24px 48px -32px;
     }
 
+    .planner-card {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .planner-chat {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+      min-height: 320px;
+    }
+
+    .chat-history {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--bg-3);
+      overflow-y: auto;
+      border: 1px solid var(--border);
+    }
+
+    .chat-history-empty {
+      color: var(--text-secondary);
+      text-align: center;
+      margin-top: 48px;
+      font-size: 0.9rem;
+    }
+
+    .chat-message {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chat-message.user {
+      align-items: flex-end;
+    }
+
+    .chat-message.assistant {
+      align-items: flex-start;
+    }
+
+    .chat-bubble {
+      padding: 12px 14px;
+      border-radius: 12px;
+      max-width: 85%;
+      line-height: 1.5;
+      background: var(--bg-1);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .chat-message.user .chat-bubble {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .chat-message.assistant .chat-bubble {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .chat-message small {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+    }
+
+    .chat-input {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .chat-input textarea {
+      flex: 1;
+      min-height: 48px;
+      max-height: 140px;
+      resize: vertical;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-1);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+
+    .chat-input button {
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .chat-input button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .chat-status {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      min-height: 18px;
+    }
+
+    .chat-status.is-error {
+      color: #ff7675;
+    }
+
+    .chat-hint {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .chat-hint code {
+      background: var(--bg-3);
+      padding: 0 4px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      color: var(--text-primary);
+    }
+
     .card-header {
       display: flex;
       align-items: center;
@@ -602,15 +733,25 @@
         <li class="empty-state" id="emptyState">🎉 No tasks yet. Add one to get started!</li>
       </ul>
     </section>
-    <section class="card">
+    <section class="card planner-card">
       <header class="card-header">
         <div class="greeting">
-          <h2>Today's Focus</h2>
-          <span>Stay focused on your top three goals</span>
+          <h2>Planner</h2>
+          <span>Chat with the planner to shape your goals using Amazon Bedrock</span>
         </div>
       </header>
-      <div class="empty-state" style="text-align: left;">
-        Star a task in the checklist to pin it here.
+      <div class="planner-chat">
+        <div class="chat-history" id="plannerChatHistory" aria-live="polite"></div>
+        <div class="chat-status" id="plannerChatStatus">Add Amazon Bedrock credentials via <code>window.bedrockCredentials</code> to enable replies.</div>
+        <form class="chat-input" id="plannerChatForm">
+          <textarea id="plannerChatInput" placeholder="Describe what you want to achieve today..." aria-label="Planner message"></textarea>
+          <button type="submit" id="plannerChatSend">Send</button>
+        </form>
+        <div class="chat-hint">
+          This tool calls Amazon Bedrock directly from the browser. Set credentials at runtime:
+          <code>window.bedrockCredentials = { accessKeyId, secretAccessKey, sessionToken };</code>
+          Optional: <code>window.bedrockSettings = { region, modelId, systemPrompt, maxOutputTokens };</code>
+        </div>
       </div>
     </section>
   </main>
@@ -682,9 +823,161 @@
     const proofPreview = document.getElementById("proofPreview");
     const removeProofBtn = document.getElementById("removeProofBtn");
     const proofHint = document.getElementById("proofHint");
+    const plannerChatHistory = document.getElementById("plannerChatHistory");
+    const plannerChatForm = document.getElementById("plannerChatForm");
+    const plannerChatInput = document.getElementById("plannerChatInput");
+    const plannerChatStatus = document.getElementById("plannerChatStatus");
+    const plannerChatSend = document.getElementById("plannerChatSend");
+
+    const plannerChatMessages = [];
 
     let currentProofImage = "";
     const defaultProofHint = "Upload a photo before marking this task complete.";
+    const bedrockDefaults = {
+      region: "us-east-1",
+      modelId: "anthropic.claude-3-haiku-20240307-v1:0",
+      maxOutputTokens: 512
+    };
+    let bedrockSdkPromise = null;
+
+    function setPlannerStatus(message, isError = false) {
+      if (!plannerChatStatus) return;
+      plannerChatStatus.textContent = message;
+      plannerChatStatus.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function hasBedrockCredentials() {
+      const credentials = window.bedrockCredentials;
+      return Boolean(
+        credentials &&
+        typeof credentials === "object" &&
+        credentials.accessKeyId &&
+        credentials.secretAccessKey
+      );
+    }
+
+    function getBedrockCredentials() {
+      if (!hasBedrockCredentials()) {
+        throw new Error("Missing Amazon Bedrock credentials. Set window.bedrockCredentials before chatting.");
+      }
+      const { accessKeyId, secretAccessKey, sessionToken } = window.bedrockCredentials;
+      const sanitized = { accessKeyId, secretAccessKey };
+      if (sessionToken) {
+        sanitized.sessionToken = sessionToken;
+      }
+      return sanitized;
+    }
+
+    function getBedrockSettings() {
+      const overrides = window.bedrockSettings && typeof window.bedrockSettings === "object"
+        ? window.bedrockSettings
+        : {};
+      return {
+        ...bedrockDefaults,
+        ...overrides
+      };
+    }
+
+    function buildPlannerTranscript(messages) {
+      return messages
+        .filter(message => message.role === "user" || message.role === "assistant")
+        .map(message => ({
+          role: message.role,
+          content: [
+            {
+              type: "text",
+              text: message.content
+            }
+          ]
+        }));
+    }
+
+    function renderPlannerChat() {
+      if (!plannerChatHistory) return;
+      plannerChatHistory.innerHTML = "";
+      if (!plannerChatMessages.length) {
+        const emptyStateEl = document.createElement("div");
+        emptyStateEl.className = "chat-history-empty";
+        emptyStateEl.textContent = "Tell the planner what you want to achieve and let the AI break it down.";
+        plannerChatHistory.appendChild(emptyStateEl);
+        return;
+      }
+      plannerChatMessages.forEach(message => {
+        const wrapper = document.createElement("div");
+        wrapper.className = `chat-message ${message.role}`;
+        const bubble = document.createElement("div");
+        bubble.className = "chat-bubble";
+        bubble.textContent = message.content;
+        wrapper.appendChild(bubble);
+        if (message.timestamp) {
+          const timestamp = document.createElement("small");
+          timestamp.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          wrapper.appendChild(timestamp);
+        }
+        plannerChatHistory.appendChild(wrapper);
+      });
+      plannerChatHistory.scrollTop = plannerChatHistory.scrollHeight;
+    }
+
+    function updatePlannerStatus() {
+      if (!plannerChatStatus) return;
+      if (hasBedrockCredentials()) {
+        setPlannerStatus("Ready.");
+      } else {
+        setPlannerStatus("Add Amazon Bedrock credentials via window.bedrockCredentials to enable replies.");
+      }
+    }
+
+    async function loadBedrockSdk() {
+      if (!bedrockSdkPromise) {
+        bedrockSdkPromise = import("https://esm.sh/@aws-sdk/client-bedrock-runtime?target=es2020&bundle");
+      }
+      return bedrockSdkPromise;
+    }
+
+    async function invokeBedrock(messages) {
+      const settings = getBedrockSettings();
+      const credentials = getBedrockCredentials();
+      const transcript = buildPlannerTranscript(messages);
+      if (!transcript.length) {
+        throw new Error("Conversation transcript is empty.");
+      }
+      const { BedrockRuntimeClient, InvokeModelCommand } = await loadBedrockSdk();
+      const client = new BedrockRuntimeClient({
+        region: settings.region,
+        credentials: async () => credentials
+      });
+      const body = {
+        anthropic_version: "bedrock-2023-05-31",
+        max_tokens: settings.maxOutputTokens ?? 512,
+        messages: transcript
+      };
+      if (settings.systemPrompt) {
+        body.system = settings.systemPrompt;
+      }
+      const command = new InvokeModelCommand({
+        modelId: settings.modelId,
+        contentType: "application/json",
+        accept: "application/json",
+        body: JSON.stringify(body)
+      });
+      const response = await client.send(command);
+      const decoded = new TextDecoder().decode(response.body);
+      const payload = JSON.parse(decoded);
+      if (Array.isArray(payload.content) && payload.content.length) {
+        return payload.content
+          .map(item => item.text || "")
+          .join("\n")
+          .trim();
+      }
+      if (typeof payload.outputText === "string") {
+        return payload.outputText.trim();
+      }
+      throw new Error("Bedrock returned an unexpected response.");
+    }
 
     function formatGreeting() {
       const hours = new Date().getHours();
@@ -743,9 +1036,12 @@
     }
 
     function normalizeTask(task) {
+      const proofImage = typeof task.proofImage === "string" ? task.proofImage : "";
       return {
         ...task,
         description: typeof task.description === "string" ? task.description : "",
+        proofImage,
+        completed: Boolean(task.completed && proofImage),
         subtasks: Array.isArray(task.subtasks)
           ? task.subtasks.map(subtask => ({
               id: subtask.id || crypto.randomUUID(),
@@ -797,7 +1093,7 @@
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.checked = task.completed;
-        checkbox.addEventListener("change", () => toggleComplete(task.id));
+        checkbox.addEventListener("change", event => toggleComplete(task.id, event.target));
 
         const content = document.createElement("div");
         content.className = "task-content";
@@ -805,16 +1101,24 @@
         const label = document.createElement("label");
         label.textContent = task.title;
         label.className = task.completed ? "completed" : "";
-        label.addEventListener("click", () => toggleComplete(task.id));
+        label.addEventListener("click", () => toggleComplete(task.id, checkbox));
 
         const meta = document.createElement("div");
         meta.className = "task-meta";
         const date = new Date(task.createdAt);
-        const subtaskSummaryText = subtasks.length
-          ? `<span>${completedSubtasks}/${subtasks.length} subtasks</span>`
-          : "";
-        const focusTag = task.starred ? "<span>⭐ Today's focus</span>" : "";
-        meta.innerHTML = `<span>${date.toLocaleDateString()}</span>${focusTag}${subtaskSummaryText}`;
+        const metaFragments = [
+          `<span>${date.toLocaleDateString()}</span>`
+        ];
+        if (task.starred) {
+          metaFragments.push(`<span>⭐ Today's focus</span>`);
+        }
+        if (subtasks.length) {
+          metaFragments.push(`<span>${completedSubtasks}/${subtasks.length} subtasks</span>`);
+        }
+        if (task.proofImage) {
+          metaFragments.push(`<span>📷 Proof added</span>`);
+        }
+        meta.innerHTML = metaFragments.join("");
 
         const actions = document.createElement("div");
         actions.className = "task-actions";
@@ -856,6 +1160,7 @@
         id: crypto.randomUUID(),
         title: trimmed,
         description: "",
+        proofImage: "",
         completed: false,
         starred: false,
         createdAt: new Date().toISOString(),
@@ -867,9 +1172,19 @@
       renderTasks();
     }
 
-    function toggleComplete(id) {
-      tasks = tasks.map(task =>
-        task.id === id ? { ...task, completed: !task.completed } : task
+    function toggleComplete(id, checkbox) {
+      // Guard completion until a proof image exists
+      const task = tasks.find(item => item.id === id);
+      if (!task) return;
+
+      if (!task.completed && !task.proofImage) {
+        if (checkbox) checkbox.checked = false;
+        openDialog(id, { highlightProof: true });
+        return;
+      }
+
+      tasks = tasks.map(item =>
+        item.id === id ? { ...item, completed: !item.completed } : item
       );
       saveTasks();
       updateCounter();
@@ -1004,17 +1319,26 @@
       renderTasks();
     }
 
-    function openDialog(id) {
+    function openDialog(id, { highlightProof = false } = {}) {
       editingTaskId = id;
       const task = tasks.find(item => item.id === id);
       if (!task) return;
       dialogInput.value = task.title;
       dialogDescription.value = task.description || "";
+      currentProofImage = task.proofImage || "";
+      updateProofPreview();
+      if (highlightProof && !currentProofImage) {
+        showProofHint("Add an image before marking this task complete.", true);
+        proofInput.focus();
+      } else {
+        showProofHint();
+      }
       dialog.showModal();
       dialogInput.focus();
       renderSubtasks(id);
       subtaskInput.value = "";
       subtaskDescriptionInput.value = "";
+      proofInput.value = "";
     }
 
     function closeDialog() {
@@ -1025,7 +1349,62 @@
       subtaskDescriptionInput.value = "";
       subtaskList.innerHTML = "";
       subtaskSummary.textContent = "0 open";
+      proofInput.value = "";
+      currentProofImage = "";
+      updateProofPreview();
+      showProofHint();
       editingTaskId = null;
+    }
+
+    if (plannerChatForm && plannerChatInput && plannerChatSend) {
+      plannerChatForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const message = plannerChatInput.value.trim();
+        if (!message) return;
+
+        plannerChatMessages.push({
+          role: "user",
+          content: message,
+          timestamp: Date.now()
+        });
+        plannerChatInput.value = "";
+        renderPlannerChat();
+
+        if (!hasBedrockCredentials()) {
+          setPlannerStatus("Amazon Bedrock credentials missing. Run window.bedrockCredentials = { accessKeyId, secretAccessKey, sessionToken } in the console.", true);
+          plannerChatInput.focus();
+          return;
+        }
+
+        plannerChatSend.disabled = true;
+        plannerChatInput.disabled = true;
+        setPlannerStatus("Calling Amazon Bedrock...");
+
+        try {
+          const reply = await invokeBedrock(plannerChatMessages);
+          const responseText = reply || "I could not generate a response right now.";
+          plannerChatMessages.push({
+            role: "assistant",
+            content: responseText,
+            timestamp: Date.now()
+          });
+          renderPlannerChat();
+          setPlannerStatus("Ready.");
+        } catch (error) {
+          console.error("Amazon Bedrock chat error", error);
+          setPlannerStatus(error.message || "Failed to reach Amazon Bedrock.", true);
+          plannerChatMessages.push({
+            role: "assistant",
+            content: "抱歉，我暂时无法连接到 Amazon Bedrock，请稍后再试。",
+            timestamp: Date.now()
+          });
+          renderPlannerChat();
+        } finally {
+          plannerChatSend.disabled = false;
+          plannerChatInput.disabled = false;
+          plannerChatInput.focus();
+        }
+      });
     }
 
     quickAddForm.addEventListener("submit", event => {
@@ -1048,8 +1427,16 @@
       const nextTitle = dialogInput.value.trim();
       const nextDescription = dialogDescription.value.trim();
       if (!nextTitle) return;
+      const taskBeforeUpdate = tasks.find(task => task.id === editingTaskId);
+      if (!taskBeforeUpdate) return;
+      if (taskBeforeUpdate.completed && !currentProofImage) {
+        showProofHint("Completed tasks must include a proof image.", true);
+        return;
+      }
       tasks = tasks.map(task =>
-        task.id === editingTaskId ? { ...task, title: nextTitle, description: nextDescription } : task
+        task.id === editingTaskId
+          ? { ...task, title: nextTitle, description: nextDescription, proofImage: currentProofImage }
+          : task
       );
       saveTasks();
       renderTasks();
@@ -1060,6 +1447,28 @@
 
     showAddDialogBtn.addEventListener("click", () => {
       taskInput.focus();
+    });
+
+    proofInput.addEventListener("change", event => {
+      const [file] = event.target.files || [];
+      if (file) {
+        handleProofFile(file);
+      }
+      event.target.value = "";
+    });
+
+    removeProofBtn.addEventListener("click", () => {
+      currentProofImage = "";
+      updateProofPreview();
+      proofInput.value = "";
+      const task = tasks.find(item => item.id === editingTaskId);
+      const needsWarning = task ? task.completed : false;
+      showProofHint(
+        needsWarning
+          ? "This completed task now needs a new proof image."
+          : defaultProofHint,
+        needsWarning
+      );
     });
 
     addSubtaskBtn.addEventListener("click", () => {
@@ -1094,6 +1503,11 @@
         closeDialog();
       }
     });
+
+    updateProofPreview();
+    showProofHint();
+    renderPlannerChat();
+    updatePlannerStatus();
 
     loadTasks();
     formatGreeting();
